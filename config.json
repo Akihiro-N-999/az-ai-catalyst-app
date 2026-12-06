@@ -1,0 +1,97 @@
+{
+  "owner": "akihiro-n-999",
+  "repo": "az-ai-catalyst",
+  "contentBranch": "",
+  "progressBranch": "progress",
+  "exam": {
+    "id": "AI-901",
+    "name": "AI-901 Microsoft Azure AI Fundamentals",
+    "questionsDir": "questions/ai-901",
+    "practiceAssessment": "https://aka.ms/AI901-PA",
+    "passTarget": 0.8,
+    "source": "学習ガイド（出題範囲 2026-04-15 時点）。knowledge/certs/ai-901.md と合わせて更新する",
+    "sections": [
+      {
+        "id": "1.1",
+        "name": "責任ある AI",
+        "weight": "1章：40〜45%",
+        "objectives": [
+          "Describe principles of responsible AI",
+          "Describe considerations for fairness in an AI solution",
+          "Describe considerations for reliability and safety in an AI solution",
+          "Describe considerations for privacy and security in an AI solution",
+          "Describe considerations for inclusiveness in an AI solution",
+          "Describe considerations for transparency in an AI solution",
+          "Describe considerations for accountability in an AI solution"
+        ]
+      },
+      {
+        "id": "1.2",
+        "name": "モデルの構成要素と設定",
+        "weight": "1章：40〜45%",
+        "objectives": [
+          "Describe how generative AI models work",
+          "Identify an appropriate AI model, based on capabilities",
+          "Identify appropriate model deployment options and configuration parameters"
+        ]
+      },
+      {
+        "id": "1.3",
+        "name": "AI のワークロード",
+        "weight": "1章：40〜45%",
+        "objectives": [
+          "Identify scenarios for common AI workloads, including generative and agentic AI, text analysis, speech, computer vision, and information extraction",
+          "Describe common text analysis techniques, including keyword extraction, entity detection, sentiment analysis, and summarization",
+          "Identify features and capabilities of speech recognition and speech synthesis",
+          "Identify features and capabilities of computer vision and image-generation models",
+          "Identify techniques to extract information from text, images, audio, and videos"
+        ]
+      },
+      {
+        "id": "2.1",
+        "name": "生成 AI アプリとエージェント",
+        "weight": "2章：55〜60%",
+        "objectives": [
+          "Create effective system and user prompts for generative AI models",
+          "Deploy a model and interact with it in the Foundry portal",
+          "Deploy and interact with a model in the Foundry portal",
+          "Build a lightweight chat client application by using the Foundry SDK",
+          "Create a lightweight chat client application by using the Foundry SDK",
+          "Create and test a single-agent solution in the Foundry portal",
+          "Build a lightweight client application for an agent"
+        ]
+      },
+      {
+        "id": "2.2",
+        "name": "テキストと音声",
+        "weight": "2章：55〜60%",
+        "objectives": [
+          "Build a lightweight application that includes text analysis",
+          "Respond to spoken prompts by using a deployed multimodal model",
+          "Build a lightweight application by using Azure Speech in Foundry Tools"
+        ]
+      },
+      {
+        "id": "2.3",
+        "name": "ビジョンと画像生成",
+        "weight": "2章：55〜60%",
+        "objectives": [
+          "Interpret visual input in prompts by using a deployed multimodal model",
+          "Create new visual outputs by using generative models",
+          "Build a lightweight application that includes vision capabilities"
+        ]
+      },
+      {
+        "id": "2.4",
+        "name": "情報抽出",
+        "weight": "2章：55〜60%",
+        "objectives": [
+          "Extract information from documents and forms by using Azure Content Understanding in Foundry Tools",
+          "Extract information from images by using Content Understanding",
+          "Extract information from audio and video by using Content Understanding",
+          "Build a lightweight application with information extraction capabilities by using Content Understanding"
+        ]
+      }
+    ]
+  }
+}
