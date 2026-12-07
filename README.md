@@ -21,6 +21,7 @@ flowchart LR
 | `js/main.js` | 画面の切り替えと表示 |
 | `js/parse.js` | ノートと問題の Markdown を読む |
 | `js/plan.js` | 正答率と「今日の60分」を決める |
+| `js/weak.js` | 弱点の克服の段階（2周目・3周目・卒業）を決める。補強ノート（`kind: reinforce`）と弱点克服の問題（`review-NN`）を扱う |
 | `js/store.js` | 回答の記録と同期 |
 | `js/github.js` | GitHub の API |
 | `config.json` | リポジトリ名、出題範囲と objective の対応、合格の目安 |

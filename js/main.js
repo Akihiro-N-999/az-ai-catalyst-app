@@ -3,6 +3,7 @@ import { GitHub } from './github.js';
 import { parseFrontMatter, parseQuestionSet, noteOrderFromIndex, resolvePath } from './parse.js';
 import { Store, latestAnswers, lastRead } from './store.js';
 import { enrich, sectionStats, overall, todayPlan } from './plan.js';
+import { needsClaude, STAGE_LABEL } from './weak.js';
 
 const CDN = 'https://cdn.jsdelivr.net/npm';
 const KEY_SETTINGS = 'azc.settings';
@@ -22,6 +23,8 @@ const blobUrls = new Map();
 // ---------- 小さな道具 ----------
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const pct = (r) => (r == null ? '—' : `${Math.round(r * 100)}%`);
+const short = (n) => n.title.split(' — ')[0];
+const reinforceFor = (pred) => content.notes.filter((n) => n.kind === 'reinforce' && pred(n));
 const noteHref = (p, from) => `#/note/${encodeURIComponent(p)}${from ? `?from=${from}` : ''}`;
 const ICON_BOOK = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5a2 2 0 0 1 2-2h13v16H6a2 2 0 0 0-2 2z"/><path d="M4 21V5"/></svg>';
 const ICON_CHECK = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 11l3 3 8-8"/><path d="M20 12v7a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h9"/></svg>';
@@ -69,11 +72,12 @@ async function loadContent(force = false) {
   const files = await gh.listFiles(sha);
   const indexMd = await gh.text('knowledge/_index.md', sha);
   const order = noteOrderFromIndex(indexMd);
-  const notePaths = files.filter((p) => p.startsWith('knowledge/topics/') && p.endsWith('.md'));
+  const notePaths = files.filter((p) => (p.startsWith('knowledge/topics/') || p.startsWith('knowledge/reinforce/'))
+    && p.endsWith('.md') && !p.endsWith('/README.md'));
   notePaths.sort((a, b) => (order.indexOf(a) + 1 || 999) - (order.indexOf(b) + 1 || 999));
   const notes = await Promise.all(notePaths.map(async (path) => {
     const { meta, body } = parseFrontMatter(await gh.text(path, sha));
-    return { path, title: meta.title || path, objectives: meta.objectives || [], status: meta.status, last_verified: meta.last_verified, skill_area: meta.skill_area, body };
+    return { path, title: meta.title || path, objectives: meta.objectives || [], status: meta.status, last_verified: meta.last_verified, skill_area: meta.skill_area, kind: meta.kind, base_note: meta.base_note, body };
   }));
   const dir = config.exam.questionsDir.replace(/\/$/, '');
   const qFiles = files.filter((p) => p.startsWith(dir + '/') && p.endsWith('_設問.md')).sort();
@@ -114,9 +118,10 @@ function viewToday() {
         <span class="grow"><span class="muted small">① 読む・40分 ─ ${esc(plan.reason)}</span><b>${esc(plan.note.title.split(' — ')[0])}</b></span></a>
       <div class="sep"></div>` : ''}
       <a class="task" href="#/drill"><span class="ic o">${ICON_CHECK}</span>
-        <span class="grow"><span class="muted small">② 解く・20分</span><b>${plan.questions.length}問${plan.wrongCount ? `（前回まちがえた問題 ${Math.min(plan.wrongCount, plan.questions.length)}問を含む）` : ''}</b></span></a>
+        <span class="grow"><span class="muted small">② 解く・20分</span><b>${plan.questions.length}問${plan.wrongCount ? `（前回まちがえた問題 ${Math.min(plan.wrongCount, plan.questions.length)}問を含む）` : ''}${plan.reviewCount ? `（弱点克服の問題 ${plan.reviewCount}問を含む）` : ''}</b></span></a>
       <a class="btn block" style="margin-top:10px" href="${plan.note ? noteHref(plan.note.path, 'today') : '#/drill'}">始める</a>
     </section>
+    ${weakCard(plan.weak)}
     ${ready ? `<section class="card ok">正答率が ${pct(ov.rate)} になりました。<a href="${esc(config.exam.practiceAssessment)}" target="_blank" rel="noopener">公式の模擬試験（Practice Assessment）</a>を受けてみましょう。</section>` : ''}
     <section class="card">
       <b>苦手なところ（最新の回答から）</b>
@@ -128,14 +133,29 @@ function viewToday() {
     </section>`, 'today');
 }
 
+// 弱点の克服：まちがえた項目ごとの段階（2周目・3周目・卒業）
+function weakCard(items) {
+  if (!items.length) return '';
+  const ask = needsClaude(items);
+  return `<section class="card"><b>弱点の克服</b>
+    ${items.slice(0, 5).map((i) => `<div class="row small" style="margin-top:8px">
+      <span class="grow">${i.section ? `<span class="chip">${esc(i.section)}</span>` : ''}${esc(i.objective)}</span>
+      <b class="${['make-round2', 'make-round3', 'rethink'].includes(i.stage) ? 'rate-w' : ''}">${esc(STAGE_LABEL[i.stage])}</b></div>`).join('')}
+    ${items.length > 5 ? `<p class="muted small">ほか ${items.length - 5}項目</p>` : ''}
+    ${ask.length ? `<p class="small" style="margin:10px 0 0">${ask.length}項目で、新しい問題か補強ノートが必要です。Claude Code に「<b>弱点を補強して</b>」と頼むと、2周目・3周目の問題と補強ノートを作ります。</p>` : ''}
+  </section>`;
+}
+
 // ---------- ノート ----------
 function viewNotes() {
   const stats = sectionStats(content, store.all, config);
   const reads = lastRead(store.all);
   const item = (n) => `<a class="item" href="${noteHref(n.path)}">${esc(n.title.split(' — ')[0])}
       <span class="muted small"> ${reads.has(n.path) ? '・読んだ' : ''}</span></a>`;
-  const others = content.notes.filter((n) => !n.sections.length);
+  const others = content.notes.filter((n) => !n.sections.length && n.kind !== 'reinforce');
+  const rein = reinforceFor(() => true);
   render(`<h1>ノート</h1>
+    ${rein.length ? `<section class="card list"><b>補強ノート（まちがえた所をもう一度）</b>${rein.map(item).join('')}</section>` : ''}
     ${stats.map((s) => s.notes.length ? `<section class="card list"><b>${esc(s.id)} ${esc(s.name)}</b>${s.notes.map(item).join('')}</section>` : '').join('')}
     ${others.length ? `<section class="card list"><b>実務（試験の範囲外）</b>${others.map(item).join('')}</section>` : ''}`, 'notes');
 }
@@ -154,6 +174,7 @@ async function viewNote(path, from) {
     <div class="row small"><a href="${from === 'today' ? '#/' : '#/notes'}">← 戻る</a>
       <span class="grow"></span>${note.sections.map((s) => `<span class="chip">${esc(s)}</span>`).join('')}
       <span class="muted">確認日 ${esc(note.last_verified || '—')}</span></div>
+    ${reinforceFor((n) => n.base_note === path).map((n) => `<p class="card small">このノートには補強ノートがあります：<a href="${noteHref(n.path)}">${esc(short(n))}</a></p>`).join('')}
     <article class="note">${html}</article>
     <div class="sticky-foot row">
       <a class="btn sub" href="${esc(issueUrl(note))}" target="_blank" rel="noopener" aria-label="このノートでわからないところを書く">${ICON_Q.replace('<svg', '<svg width="18" height="18" fill="none" stroke="currentColor" stroke-width="2"')}わからない</a>
@@ -261,7 +282,7 @@ function viewDrill(key, focus) {
     <div class="row small"><a href="#/">← やめる</a><span class="grow muted">${esc(session.title)}</span><b>${session.i + 1} / ${session.ids.length}</b></div>
     <div class="progress" style="margin:8px 0"><i style="width:${(session.i / session.ids.length) * 100}%"></i></div>
     <section class="card">
-      <div>${sec ? `<span class="chip">${esc(sec.id)} ${esc(sec.name)}</span>` : ''}${session.wrongBefore.has(q.id) ? '<span class="chip w">前回まちがい</span>' : ''}<span class="muted small">${esc(q.setTitle)} 問${q.n}</span></div>
+      <div>${sec ? `<span class="chip">${esc(sec.id)} ${esc(sec.name)}</span>` : ''}${session.wrongBefore.has(q.id) ? '<span class="chip w">前回まちがい</span>' : ''}${q.round ? `<span class="chip">${q.round}周目</span>` : ''}<span class="muted small">${esc(q.setTitle)} 問${q.n}</span></div>
       <div class="stem">${stem}</div>
       ${opts}
     </section>
@@ -271,6 +292,7 @@ function viewDrill(key, focus) {
       <ul class="exp">${q.options.map((o) => `<li><b>${o.key}.</b> ${esc(q.explanations[o.key] || '')}</li>`).join('')}</ul>
       ${q.hint ? `<p class="small"><b>考え方：</b>${esc(q.hint)}</p>` : ''}
       ${note ? `<p class="small"><a href="${noteHref(note.path)}">根拠ノート「${esc(note.title.split(' — ')[0])}」を開く →</a></p>` : ''}
+      ${reinforceFor((n) => n.path !== q.note && n.objectives.includes(q.objective)).map((n) => `<p class="small"><a href="${noteHref(n.path)}">補強ノート「${esc(short(n))}」を開く →</a></p>`).join('')}
     </section>
     <button class="btn block" data-action="next">${session.i + 1 < session.ids.length ? '次の問題' : '結果を見る'}</button>` : ''}`, 'drill');
 }
@@ -311,7 +333,7 @@ function viewMap() {
   const stats = sectionStats(content, recs, config);
   const ov = overall(content, recs);
   const plan = todayPlan(content, recs, config);
-  const others = content.notes.filter((n) => !n.sections.length);
+  const others = content.notes.filter((n) => !n.sections.length && n.kind !== 'reinforce');
   const issues = `https://github.com/${config.owner}/${config.repo}/issues?q=${encodeURIComponent('is:open label:わからない')}`;
   render(`<h1>${esc(config.exam.id)} 学習マップ</h1>
     <p class="muted small">出題範囲ごとに、読むノートと解く問題を並べています。正答率は各問題の最新の回答から計算します。</p>
@@ -342,6 +364,7 @@ function viewMap() {
             <li>「〇〇のノートを作って」：公式ページで調べてノートを作り、セルフレビューまで行う</li>
             <li>「2.4 の問題を10問作って」：ノートから問題を作る。このアプリに自動で出る</li>
             <li>「ノートが最新か見直して」：公式の更新を確かめる</li>
+            <li>「弱点を補強して」：まちがえた項目について、2周目・3周目の問題と補強ノートを作る</li>
           </ul></section>
       </div>
     </div>`, 'map');
